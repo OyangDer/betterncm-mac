@@ -70,12 +70,24 @@ body:not(.bncm-vol-stock) #rnp-view .bncm-vol-btn {
   right: 0;
   width: 30px;
   height: 30px;
+  border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  pointer-events: none;
+  transition: background-color 0.2s ease, transform 0.12s ease;
+}
+body:not(.bncm-vol-stock) #rnp-view .bncm-vol-btn:hover {
+  background: rgba(var(--rnp-accent-color-shade-2-rgb), 0.1);
+}
+body:not(.bncm-vol-stock) #rnp-view .bncm-vol-btn:active {
+  transform: scale(0.92);
 }
 body:not(.bncm-vol-stock) #rnp-view .bncm-vol-btn svg { width: 18px; height: 18px; display: block; }
+body:not(.bncm-vol-stock) #rnp-view .bncm-vol-btn[data-level="1"] .speaker-bounce-3,
+body:not(.bncm-vol-stock) #rnp-view .bncm-vol-btn[data-level="1"] .speaker-bounce-4,
+body:not(.bncm-vol-stock) #rnp-view .bncm-vol-btn[data-level="2"] .speaker-bounce-4 {
+  opacity: 0.28;
+}
 body:not(.bncm-vol-stock) #rnp-view .am-music-volume-controls .rnp-amll-volume-slider {
   position: absolute;
   top: 0;

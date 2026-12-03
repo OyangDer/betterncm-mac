@@ -32,6 +32,7 @@ const MN = '#rnp-view .g-single-track .g-singlec-ct .n-single .mn';
 const LYRIC_COLUMN_VW = 38;
 const BLOCK_SHIFT_VH = 3;
 const VOL = `body:not(.${STOCK_VOLUME}) #rnp-view .am-music-volume-controls`;
+const MUTE_SVG = '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M27.2646 43.4883C26.5029 43.4883 25.9062 43.1836 25.1826 42.498L20.0283 37.6738C19.9648 37.6104 19.876 37.585 19.7871 37.585H16.2578C14.1631 37.585 13.0205 36.4043 13.0205 34.208V29.5107C13.0205 27.3145 14.1631 26.1211 16.2578 26.1211H19.7871C19.8887 26.1211 19.9648 26.083 20.041 26.0195L25.1826 21.2334C25.957 20.4971 26.5156 20.2051 27.252 20.2051C28.4072 20.2051 29.2578 21.1064 29.2578 22.2363V41.4951C29.2578 42.625 28.4072 43.4883 27.2646 43.4883Z" fill="currentColor" class="speaker-bounce-1"></path><path d="M36.5 25.85L48.5 37.85M48.5 25.85L36.5 37.85" stroke="currentColor" stroke-width="3.8" stroke-linecap="round" fill="none"></path></svg>';
 
 const CSS = `
 #rnp-view { --rnp-v3-cover-width: clamp(240px, min(28vw, 50vh), 640px) !important; }
@@ -81,12 +82,32 @@ body:not(.${STOCK_VOLUME}) #rnp-view .${BTN_CLASS} {
   right: 0;
   width: ${SIZE}px;
   height: ${SIZE}px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  cursor: default;
+  outline: none;
+  appearance: none;
   display: flex;
   align-items: center;
   justify-content: center;
-  pointer-events: none;
+  transition: background-color 0.2s ease, transform 0.12s ease;
+}
+body:not(.${STOCK_VOLUME}) #rnp-view .${BTN_CLASS}:hover {
+  background: rgba(var(--rnp-accent-color-shade-2-rgb), 0.1);
+}
+body:not(.${STOCK_VOLUME}) #rnp-view .${BTN_CLASS}:active {
+  transform: scale(0.92);
 }
 body:not(.${STOCK_VOLUME}) #rnp-view .${BTN_CLASS} svg { width: 18px; height: 18px; display: block; }
+body:not(.${STOCK_VOLUME}) #rnp-view .${BTN_CLASS}[data-level="1"] .speaker-bounce-3,
+body:not(.${STOCK_VOLUME}) #rnp-view .${BTN_CLASS}[data-level="1"] .speaker-bounce-4,
+body:not(.${STOCK_VOLUME}) #rnp-view .${BTN_CLASS}[data-level="2"] .speaker-bounce-4 {
+  opacity: 0.28;
+}
 ${VOL} .rnp-amll-volume-slider {
   position: absolute;
   top: 0;
@@ -115,8 +136,72 @@ function install() {
   (document.head || document.documentElement).appendChild(style);
 }
 
-// Adds the speaker icon (a copy of the slider's own) and lines the control up with the more
-// button, whose position depends on the window size and the song info's height.
+let store = null;
+let storeSubscribed = false;
+let speakerSvg = '';
+let lastVolume = 0;
+let muteGuard = null;
+
+function getStore() {
+  if (store) return store;
+  const start = document.querySelector('footer') || document.getElementById('root');
+  const key = start && Object.keys(start).find((k) => k.startsWith('__reactInternalInstance$'));
+  for (let f = key && start[key]; f; f = f.return) {
+    const fs = f.memoizedProps?.store;
+    if (fs?.getState && fs.dispatch) { store = fs; break; }
+  }
+  if (store && !storeSubscribed && typeof store.subscribe === 'function') {
+    storeSubscribed = true;
+    store.subscribe(() => {
+      const vol = document.querySelector(`${MN} .am-music-volume-controls`);
+      const btn = vol && vol.querySelector('.' + BTN_CLASS);
+      if (vol && btn) syncVolumeBtn(vol, btn);
+    });
+  }
+  return store;
+}
+
+function readVolume(vol) {
+  const s = getStore();
+  const pv = s ? Number(s.getState()?.playing?.playingVolume) : NaN;
+  if (Number.isFinite(pv)) return Math.min(1, Math.max(0, pv > 1 ? pv / 100 : pv));
+  const thumb = vol.querySelector('.rnp-amll-volume-slider .thumb');
+  const pct = thumb && parseFloat(thumb.style.width);
+  return Number.isFinite(pct) ? Math.min(1, Math.max(0, pct / 100)) : 0.5;
+}
+
+function syncVolumeBtn(vol, btn, override) {
+  if (!speakerSvg) {
+    const icon = vol.querySelector('.appkit-now-playing-slider-icon:last-child');
+    if (icon) speakerSvg = icon.innerHTML;
+  }
+  let v;
+  if (typeof override === 'number') {
+    v = override;
+  } else {
+    v = readVolume(vol);
+    if (muteGuard) {
+      if (performance.now() < muteGuard.until && (v <= 0) !== muteGuard.muted) return;
+      muteGuard = null;
+    }
+    if (v > 0) lastVolume = v;
+  }
+  const muted = v <= 0;
+  const level = muted ? 0 : v <= 1 / 3 ? 1 : v <= 2 / 3 ? 2 : 3;
+  btn.dataset.level = String(level);
+  const want = muted ? '1' : '0';
+  if (btn.dataset.muted !== want) {
+    btn.dataset.muted = want;
+    btn.innerHTML = muted ? MUTE_SVG : speakerSvg;
+    const label = muted ? '解除静音' : '静音';
+    btn.title = label;
+    btn.setAttribute('aria-label', label);
+    btn.setAttribute('aria-pressed', String(muted));
+  }
+}
+
+// Adds the speaker button (a copy of the slider's own, clickable to toggle mute) and lines the
+// control up with the more button, whose position depends on the window size and song info height.
 function attach() {
   const mn = document.querySelector(MN);
   const vol = mn && mn.querySelector('.am-music-volume-controls');
@@ -125,14 +210,26 @@ function attach() {
   // missing alone just means the lyric page has not been built yet.
   if (vol) document.body.classList.toggle(STOCK_VOLUME, !more);
   if (!vol || !more) return;
-  if (!vol.querySelector('.' + BTN_CLASS)) {
-    const icon = vol.querySelector('.appkit-now-playing-slider-icon:last-child');
-    const btn = document.createElement('span');
+  let btn = vol.querySelector('.' + BTN_CLASS);
+  if (!btn) {
+    btn = document.createElement('button');
+    btn.type = 'button';
     btn.className = BTN_CLASS;
-    btn.setAttribute('aria-hidden', 'true');
-    if (icon) btn.innerHTML = icon.innerHTML;
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const wasMuted = btn.dataset.muted === '1';
+      const mute = !wasMuted;
+      if (mute) {
+        const cur = readVolume(vol);
+        if (cur > 0) lastVolume = cur;
+      }
+      muteGuard = { muted: mute, until: performance.now() + 800 };
+      syncVolumeBtn(vol, btn, mute ? 0 : (lastVolume || 0.1));
+      getStore()?.dispatch({ type: 'playing/switchMute' });
+    });
     vol.appendChild(btn);
   }
+  syncVolumeBtn(vol, btn);
   const m = mn.getBoundingClientRect();
   const b = more.getBoundingClientRect();
   if (!m.width || !b.width) return;

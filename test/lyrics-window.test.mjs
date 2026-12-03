@@ -459,7 +459,7 @@ test('commands only the injector sends are refused from the page; the page\'s ow
   await tick();
   assert.deepEqual(cdp.commands(), []);
   // every command resources/lyrics/web/js sends (send() and request())
-  const page = ['hello', 'snapshot', 'drawn', 'toggle', 'prev', 'next', 'seek', 'volume', 'like', 'mode', 'playlist', 'dislike',
+  const page = ['hello', 'snapshot', 'drawn', 'toggle', 'prev', 'next', 'seek', 'volume', 'mute', 'like', 'mode', 'playlist', 'dislike',
     'nav', 'fetch', 'rnpSettings', 'ncmAction', 'accentPixels'];
   for (const c of page) hosts[0].say({ from: 'web', msg: { c } });
   await tick();

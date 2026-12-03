@@ -508,6 +508,13 @@ test('commands dispatch NCM\'s own effects', () => {
   assert.deepEqual(run({ c: 'seek', sec: 42.5 })[1], [{ type: 'playing/setPlayingPosition', payload: { duration: 42.5 } }]);
   assert.deepEqual(run({ c: 'seek', sec: 'x' }), [false, []]);
   assert.deepEqual(run({ c: 'volume', v: 1.4 })[1], [{ type: 'playing/setVolume', payload: { volume: 1 } }]);
+  assert.deepEqual(run({ c: 'mute' }), [true, [{ type: 'playing/switchMute' }]]);
+  assert.deepEqual(run({ c: 'mute', muted: true }), [true, [{ type: 'playing/switchMute' }]]);
+  assert.deepEqual(run({ c: 'mute', muted: false }), [true, [{ type: 'playing/setVolume', payload: { volume: 0.6 } }]]);
+  p.setPlaying({ playingVolume: 0 });
+  assert.deepEqual(run({ c: 'mute', muted: true }), [true, []]);
+  assert.deepEqual(run({ c: 'mute', muted: false }), [true, [{ type: 'playing/switchMute' }]]);
+  p.setPlaying({ playingVolume: 0.6 });
   assert.deepEqual(run({ c: 'like' })[1], [{ type: 'async:hostResource/setLikeCurPlayingTrack', payload: { from: 'miniBar' } }]);
 
   // mode: NCM's cycle, with heart mode when allowed

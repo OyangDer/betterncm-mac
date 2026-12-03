@@ -55,7 +55,7 @@ Every message is one JSON object.
 `hello`, `snapshot`, `drawn{v}` (sent on
 `visibilitychange` while the window is shown: with `v` false the window is covered or the screen is
 locked, so progress waits; back to true, a forced progress catches the page up; `active` resets it
-to true), `toggle`, `prev`, `next`, `seek{sec}`, `volume{v}`, `like`, `mode`, `playlist`, `dislike`,
+to true), `toggle`, `prev`, `next`, `seek{sec}`, `volume{v}`, `mute`, `like`, `mode`, `playlist`, `dislike`,
 `nav{hash}` (navigate NCM, used with `close`), `fetch{rid,url}` (GET from NCM's page with its
 cookies; music.163.com and interface*.music.163.com only), `rnpSettings{rid}` (RNPN's localStorage,
 for a one-time migration), `ncmAction{rid,action,...}` (panel and menu actions handed to NCM),

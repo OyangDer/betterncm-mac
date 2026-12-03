@@ -3,7 +3,7 @@
 import { host, send } from './bus.js';
 import { now, onClock } from './clock.js';
 import { ICONS, QUALITY } from './icons.js';
-import { state, watch } from './state.js';
+import { state, set, watch } from './state.js';
 
 const $ = (sel) => document.querySelector(sel);
 const P = '#rnp-view .g-singlec-ct .n-single';
@@ -65,25 +65,41 @@ export function mountSide({ collapse }) {
     const d = state.track?.duration || 0;
     if (d > 0) send('seek', { sec: p * d });
   }, (p) => setProgressUi(p * (state.track?.duration || 0)));
-  bindSlider(els.volSlider, (p) => send('volume', { v: p }), (p) => { els.volThumb.style.width = `${p * 100}%`; });
+  bindSlider(els.volSlider, (p) => {
+    muteGuard = null;
+    if (p > 0) lastVolume = p;
+    set('volume', p);
+    send('volume', { v: p });
+  }, renderVolume);
   for (const s of [els.slider, els.volSlider]) {
     s.addEventListener('mouseenter', () => s.classList.add('hovered'));
     s.addEventListener('mouseleave', () => s.classList.remove('hovered'));
   }
-  // the speaker icon that opens the volume slider (compat-rnp-layout.js)
-  if (!els.vol.querySelector('.bncm-vol-btn')) {
-    const btn = document.createElement('span');
-    btn.className = 'bncm-vol-btn';
-    btn.setAttribute('aria-hidden', 'true');
-    btn.innerHTML = ICONS.volumeHigh;
-    els.vol.append(btn);
+  // the speaker button that opens the volume slider and toggles mute (compat-rnp-layout.js)
+  let volBtn = els.vol.querySelector('.bncm-vol-btn');
+  if (!volBtn) {
+    volBtn = document.createElement('button');
+    volBtn.type = 'button';
+    volBtn.className = 'bncm-vol-btn';
+    els.vol.append(volBtn);
   }
+  els.volBtn = volBtn;
+  els.volBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const cur = state.volume ?? 0.5;
+    const mute = cur > 0;
+    if (mute) lastVolume = cur;
+    const next = mute ? 0 : (lastVolume || 0.1);
+    muteGuard = { muted: mute, until: performance.now() + 800 };
+    set('volume', next);
+    send('mute', { muted: mute });
+  });
 
   watch('track', renderTrack);
   watch('liked', renderLiked);
   watch('mode', renderMode);
   watch('playing', renderPlaying);
-  watch('volume', (v) => { if (!dragging) els.volThumb.style.width = `${(v ?? 0.5) * 100}%`; });
+  watch('volume', (v) => { if (!dragging) renderVolume(v); });
   watch('roaming', (v) => document.body.classList.toggle('bncm-roaming', !!v));
   watch('cover', renderCover);
   watch('settings', (s, old) => {
@@ -101,6 +117,7 @@ export function mountSide({ collapse }) {
   renderMode(state.mode);
   renderPlaying(state.playing);
   renderLiked(state.liked);
+  renderVolume(state.volume);
 }
 
 // --- RNPN's side column measurement (jh, B@711252) -------------------------------------------
@@ -378,6 +395,36 @@ function bindSlider(slider, commit, preview) {
 }
 
 // --- buttons ---------------------------------------------------------------------------------
+let volMuted = null;
+let lastVolume = 0; // last non-zero volume seen, for instant unmute preview
+let muteGuard = null; // { muted, until } to ignore stale echoes from rapid mute clicks
+
+export function applyVolume(v) {
+  const vol = Math.min(1, Math.max(0, Number.isFinite(v) ? v : 0.5));
+  if (muteGuard) {
+    if (performance.now() < muteGuard.until && (vol <= 0) !== muteGuard.muted) return;
+    muteGuard = null;
+  }
+  if (vol > 0) lastVolume = vol;
+  set('volume', vol);
+}
+
+function renderVolume(v) {
+  const vol = Math.min(1, Math.max(0, Number.isFinite(v) ? v : 0.5));
+  els.volThumb.style.width = `${vol * 100}%`;
+  const muted = vol <= 0;
+  const level = muted ? 0 : vol <= 1 / 3 ? 1 : vol <= 2 / 3 ? 2 : 3;
+  els.volBtn.dataset.level = String(level);
+  if (muted !== volMuted) {
+    volMuted = muted;
+    els.volBtn.innerHTML = muted ? ICONS.volumeMute : ICONS.volumeHigh;
+    const label = muted ? '解除静音' : '静音';
+    els.volBtn.title = label;
+    els.volBtn.setAttribute('aria-label', label);
+    els.volBtn.setAttribute('aria-pressed', String(muted));
+  }
+}
+
 function renderPlaying(p) {
   els.play.innerHTML = p ? ICONS.pause : ICONS.play;
   els.play.setAttribute('aria-label', p ? 'Pause' : 'Play');

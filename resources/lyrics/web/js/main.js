@@ -3,7 +3,7 @@ import { host, ncmFetch, on, send, log } from './bus.js';
 import { setPosition, setPlaying } from './clock.js';
 import { mountLyrics } from './lyrics.js';
 import { parseLyrics } from './parse.js';
-import { mountSide, layoutSide } from './side.js';
+import { mountSide, layoutSide, applyVolume } from './side.js';
 import { mountAppearance } from './appearance.js';
 import { mountTools } from './tools.js';
 import { state, set, watch } from './state.js';
@@ -71,7 +71,7 @@ function applySnapshot(m) {
   if (typeof m.playing === 'boolean') setPlaying(m.playing);
   if (typeof m.liked === 'boolean') set('liked', m.liked);
   if (m.mode) set('mode', m.mode);
-  if (typeof m.volume === 'number') set('volume', m.volume);
+  if (typeof m.volume === 'number') applyVolume(m.volume);
   set('roaming', !!m.roaming);
   if (m.dislikeIcon) set('dislikeIcon', m.dislikeIcon);
   retryLyrics();
@@ -81,7 +81,7 @@ on('snapshot', applySnapshot);
 on('track', (m) => { const { t, ...track } = m; set('track', track); });
 on('liked', (m) => set('liked', !!m.v));
 on('mode', (m) => set('mode', m.v));
-on('volume', (m) => set('volume', Number(m.v)));
+on('volume', (m) => applyVolume(Number(m.v)));
 on('roaming', (m) => { set('roaming', !!m.v); if (m.icon) set('dislikeIcon', m.icon); });
 on('hello', () => send('snapshot'));
 // every open starts on the lyrics, whatever view the window was left in

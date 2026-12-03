@@ -732,6 +732,26 @@ function installLyricsBridge() {
       remember('volume', v); // the store echoes it; the window has it already
       return true;
     },
+    mute: (m) => {
+      if (!getStore()) return false;
+      const p = playing();
+      const cur = readVolume(p);
+      if (typeof m?.muted === 'boolean') {
+        if (m.muted) {
+          if (cur > 0) dispatch({ type: 'playing/switchMute' });
+        } else if (cur <= 0) {
+          dispatch({ type: 'playing/switchMute' });
+        } else {
+          // rapid unmute before native subscribeVolume echoed 0 back to the store
+          const prev = Number(p.muteVolume);
+          const v = Number.isFinite(prev) && prev > 0 ? (prev > 1 ? prev / 100 : prev) : cur;
+          dispatch({ type: 'playing/setVolume', payload: { volume: Math.min(1, Math.max(0, v)) } });
+        }
+        return true;
+      }
+      dispatch({ type: 'playing/switchMute' });
+      return true;
+    },
     like: () => { dispatch({ type: 'async:hostResource/setLikeCurPlayingTrack', payload: { from: 'miniBar' } }); return true; },
     mode: () => nextMode(),
     playlist: () => openPlaylist(),
