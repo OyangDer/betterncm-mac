@@ -1,5 +1,5 @@
 // The lyrics window's page: RNPN's now-playing page, rebuilt to draw cheaply (LYRICS-WINDOW.md).
-import { host, ncmFetch, on, send, log } from './bus.js';
+import { host, ncmFetch, request, on, send, log } from './bus.js';
 import { setPosition, setPlaying } from './clock.js';
 import { mountLyrics } from './lyrics.js';
 import { parseLyrics } from './parse.js';
@@ -33,27 +33,61 @@ const BASE_CLASSES = ['refined-now-playing', 'no-material-you-theme', 'is-osx-ta
 // --- lyrics for the current track -----------------------------------------------------------------
 const lyricCache = new Map();
 let lyricFor = '';
-async function loadLyrics(id) {
-  if (id && id === lyricFor) return;
+function lyricKey(track) {
+  const id = typeof track === 'string' ? track : (track?.id || '');
+  if (!id || id === '0') return '';
+  const kind = typeof track === 'object' && track
+    ? (track.cloud ? 'cloud' : track.cloudSong ? 'cloud-match' : 'std')
+    : 'std';
+  return `${id}:${kind}`;
+}
+async function loadLyrics(track) {
+  const id = typeof track === 'string' ? track : (track?.id || '');
+  const cloud = !!(typeof track === 'object' && track?.cloud);
+  const cloudSong = !!(typeof track === 'object' && track?.cloudSong);
+  const key = lyricKey(track);
+  if (key && key === lyricFor) return;
   // a track with no id (a local file) has no lyrics here: the column shows its empty state
-  if (!id || id === '0') { lyricFor = id || ''; set('lyrics', null); return; }
-  lyricFor = id;
-  if (lyricCache.has(id)) { set('lyrics', lyricCache.get(id)); return; }
+  if (!key) { lyricFor = ''; set('lyrics', null); return; }
+  lyricFor = key;
+  if (lyricCache.has(key)) { set('lyrics', lyricCache.get(key)); return; }
   // the previous song's lyrics must not stay up (or be copied) while this one's are fetched
   if (state.lyrics) set('lyrics', null);
   try {
-    const raw = await ncmFetch(LYRIC_API(id));
-    // a late reply for a track already skipped changes nothing
-    if (lyricFor !== id) return;
-    if (raw?.data === -400) { set('lyrics', null); return; }
-    const parsed = parseLyrics(raw, id);
-    lyricCache.set(id, parsed);
+    let parsed = null;
+    if (cloud) {
+      const raw = await request('cloudLyric', { id });
+      // a late reply for a track already skipped changes nothing
+      if (lyricFor !== key) return;
+      if (!raw || (raw.code != null && raw.code !== 200)) {
+        if (lyricFor === key) lyricFor = '';
+        set('lyrics', null);
+        return;
+      }
+      if (raw?.data === -400) { set('lyrics', null); return; }
+      parsed = parseLyrics(raw, id);
+    } else {
+      const raw = await ncmFetch(LYRIC_API(id));
+      // a late reply for a track already skipped changes nothing
+      if (lyricFor !== key) return;
+      if (raw?.data !== -400) parsed = parseLyrics(raw, id);
+      if (cloudSong && !parsed?.lyrics?.length) {
+        const cloudRaw = await request('cloudLyric', { id }).catch(() => null);
+        if (lyricFor !== key) return;
+        if (cloudRaw && cloudRaw?.data !== -400 && (cloudRaw?.code == null || cloudRaw.code === 200)) {
+          const cloudParsed = parseLyrics(cloudRaw, id);
+          if (cloudParsed?.lyrics?.length) parsed = cloudParsed;
+        }
+      }
+      if (!parsed) { set('lyrics', null); return; }
+    }
+    lyricCache.set(key, parsed);
     if (lyricCache.size > 20) lyricCache.delete(lyricCache.keys().next().value);
     set('lyrics', parsed);
   } catch (e) {
     // Only the current track's failure clears lyricFor, so retryLyrics fetches it again (a newer
     // track's request keeps its own).
-    if (lyricFor === id) lyricFor = '';
+    if (lyricFor === key) lyricFor = '';
     log('lyrics fetch failed:', id, String(e?.message || e));
   }
 }
@@ -61,7 +95,7 @@ async function loadLyrics(id) {
 // A failed fetch is tried again when the window is shown or a snapshot arrives (loadLyrics does
 // nothing for a track that is loaded or loading).
 function retryLyrics() {
-  if (state.track) loadLyrics(state.track.id);
+  if (state.track) loadLyrics(state.track);
 }
 
 // --- messages ---------------------------------------------------------------------------------------
@@ -107,7 +141,8 @@ on('host.cover', (m) => {
 
 watch('track', (t, old) => {
   if (!t) return;
-  if (!old || t.id !== old.id) { setPosition(0, 'jump'); loadLyrics(t.id); }
+  if (!old || t.id !== old.id) { setPosition(0, 'jump'); loadLyrics(t); }
+  else if (lyricKey(t) !== lyricKey(old)) loadLyrics(t);
 });
 
 // --- keyboard ---------------------------------------------------------------------------------------

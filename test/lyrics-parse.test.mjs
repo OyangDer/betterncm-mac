@@ -69,3 +69,19 @@ test('hash is cyrb53 of the lines before the credit fix', () => {
   assert.equal(out.lyrics[1].originalLyric, '作词: Z');
   assert.equal(out.hash, `7-${cyrb53(['歌词不支持滚动', '{"c":[{"tx":"作词: "},{"tx":"Z"}]}', 'line'].join('\\'))}`);
 });
+
+test('cloud lyric API responses with string lrc parse normally', () => {
+  const synced = parseLyrics({ code: 200, lrc: '[00:01.00]网盘第一句\n[00:04.50]网盘第二句' }, '900001');
+  assert.equal(synced.lyrics.length, 2);
+  assert.equal(synced.lyrics[0].time, 1000);
+  assert.equal(synced.lyrics[0].originalLyric, '网盘第一句');
+  assert.equal(synced.lyrics[1].time, 4500);
+  assert.equal(synced.lyrics[1].originalLyric, '网盘第二句');
+
+  const unsynced = parseLyrics({ code: 200, lrc: '纯文本歌词第一行\n纯文本歌词第二行' }, '900002');
+  assert.equal(unsynced.unsynced, true);
+  assert.equal(unsynced.lyrics[1].originalLyric, '纯文本歌词第一行');
+
+  const empty = parseLyrics({ code: 200, lrc: '' }, '900003');
+  assert.deepEqual(empty.lyrics, []);
+});

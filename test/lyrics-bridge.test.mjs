@@ -104,6 +104,12 @@ function load({ webpack = true, tap = true, state: initial = {}, cfg = 'true', h
   const vinyl = new Subject('closed');
   const history = { pushed: [], push(p) { this.pushed.push(p); } };
   const playlistModule = { opened: 0, openPlaylist() { this.opened++; } };
+  const httpRequests = [];
+  const httpClient = {
+    fizzClient: {},
+    async request(opts) { httpRequests.push(plain(opts)); return { code: 200, lrc: '[00:01.00]云盘歌词' }; },
+    async post() { return { code: 200 }; },
+  };
   const appHolder = { getStore: () => state, getDispatch: () => store.dispatch, getHistory: () => history, app: { _store: store } };
   const cache = {
     1: { exports: { a: { opening: 'opening', opened: 'opened', closing: 'closing', closed: 'closed' }, d: vinyl, c: new Subject(false) } },
@@ -111,6 +117,7 @@ function load({ webpack = true, tap = true, state: initial = {}, cfg = 'true', h
     3: { exports: { b: { minWidth: 1056, minHeight: 752, leftSideMinWidth: 204 } } },
     4: { exports: { get boom() { throw new ReferenceError('TDZ'); }, trap: new Proxy({}, { get() { throw new Error('trap'); } }) } },
     5: { exports: { default: playlistModule } },
+    6: { exports: { a: httpClient } },
   };
   const req = (id) => cache[id].exports;
   req.c = cache;
@@ -195,7 +202,7 @@ function load({ webpack = true, tap = true, state: initial = {}, cfg = 'true', h
   const boot = () => advance(300 * 21);
   const resize = () => (winListeners.resize || []).slice().forEach((f) => f());
   const ofType = (t) => posts.filter((p) => p.t === t);
-  return { ctx, posts, ofType, actions, nativeCalls, fetches, consoleOut, advance, boot, setState, setPlaying, store, vinyl, history,
+  return { ctx, posts, ofType, actions, nativeCalls, fetches, httpRequests, consoleOut, advance, boot, setState, setPlaying, store, vinyl, history,
     playlistModule, registered, cover, dom, dislikeBtn, playlistBtn, collapseBtn, bodyClasses, head, domReady, emit, progress, cmd, click, taps,
     winListeners, resize,
     get state() { return state; }, get now() { return now; } };
@@ -372,7 +379,7 @@ test('activating sends a snapshot and progress; progress goes at 4 Hz with jumps
     id: '1810227452', playId: '1810227452', title: 'how to be alone', alias: '', trans: '如何独处',
     artists: [{ id: '1', name: 'A' }, { id: '2', name: 'B' }], album: { id: '9', name: 'Album' }, duration: 218,
     cover: 'http://p3/c.jpg', quality: '320', qualityName: 'exhigh', envSound: '', fileType: 'online',
-    threadId: 'R_SO_4_1810227452', local: false,
+    threadId: 'R_SO_4_1810227452', local: false, cloud: false, cloudSong: false,
   });
   assert.equal(snap.playing, false);
   assert.equal(snap.liked, true);
@@ -902,4 +909,65 @@ test('drawn: while the open window cannot be seen progress waits, and catches up
   p.advance(33);
   p.progress(pos + 5);
   assert.equal(p.ofType('progress').length, 1);
+});
+
+test('cloud-disk tracks are flagged and cloudLyric uses NCM\'s HTTP client or POST fallback', async () => {
+  const p = load({
+    state: {
+      host: { uid: '88888' },
+      playing: {
+        ...TRACK,
+        resourceTrackId: '900001',
+        onlineResourceId: '900001',
+        resourceIsCloudSong: true,
+        curPlaying: { track: { id: 900001, songType: 1 } },
+        curTrack: { name: 'Private Cloud Song', songType: 1 },
+      },
+    },
+  });
+  p.boot();
+  p.cmd({ c: 'snapshot' });
+  const snap = p.posts.at(-1);
+  assert.equal(snap.track.cloud, true);
+  assert.equal(snap.track.cloudSong, true);
+
+  p.posts.length = 0;
+  await p.cmd({ c: 'cloudLyric', rid: 10, id: '900001' });
+  assert.deepEqual(p.httpRequests, [{
+    url: '/api/cloud/lyric/get',
+    method: 'POST',
+    data: { songId: '900001', userId: '88888', lv: -1, kv: -1 },
+  }]);
+  assert.deepEqual(p.posts, [{ t: 'reply', rid: 10, ok: true, data: { code: 200, lrc: '[00:01.00]云盘歌词' } }]);
+
+  // Without webpack modules: falls back to credentialed POST /api/cloud/lyric/get
+  const q = load({
+    webpack: false,
+    state: {
+      host: { uid: '77777' },
+      playing: {
+        ...TRACK,
+        resourceTrackId: '900002',
+        onlineResourceId: '900002',
+        curTrack: { name: 'Downloaded Cloud Song', songType: 1 },
+      },
+    },
+  });
+  q.boot();
+  q.posts.length = 0;
+  await q.cmd({ c: 'cloudLyric', rid: 11, id: '900002' });
+  assert.equal(q.fetches.length, 1);
+  assert.equal(q.fetches[0][0], 'https://music.163.com/api/cloud/lyric/get');
+  assert.equal(q.fetches[0][1].method, 'POST');
+  assert.equal(q.fetches[0][1].credentials, 'include');
+  assert.equal(q.fetches[0][1].body, 'songId=900002&userId=77777&lv=-1&kv=-1');
+  assert.deepEqual(q.posts, [{ t: 'reply', rid: 11, ok: true, data: { code: 200 } }]);
+
+  // Without uid: replies with null without sending a broken request
+  const r = load({ state: { host: {} } });
+  r.boot();
+  r.posts.length = 0;
+  await r.cmd({ c: 'cloudLyric', rid: 12, id: '900003' });
+  assert.equal(r.httpRequests.length, 0);
+  assert.deepEqual(r.posts, [{ t: 'reply', rid: 12, ok: true, data: null }]);
 });

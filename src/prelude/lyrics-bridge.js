@@ -77,7 +77,7 @@ function installLyricsBridge() {
     return wreq;
   }
 
-  const ncm = { app: null, vinyl: null, vinylState: null, minSize: null, playlist: null };
+  const ncm = { app: null, vinyl: null, vinylState: null, minSize: null, playlist: null, http: null };
   function scanModules() {
     const r = webpackRequire();
     const cache = r?.c;
@@ -99,6 +99,7 @@ function installLyricsBridge() {
           else if (!ncm.app && typeof v.getStore === 'function' && typeof v.getDispatch === 'function' && typeof v.getHistory === 'function') ncm.app = v;
           else if (!ncm.minSize && v.minWidth > 0 && v.minHeight > 0 && 'leftSideMinWidth' in v) ncm.minSize = { w: v.minWidth, h: v.minHeight };
           else if (!ncm.playlist && typeof v.openPlaylist === 'function') ncm.playlist = v;
+          else if (!ncm.http && v.fizzClient && typeof v.request === 'function' && typeof v.post === 'function') ncm.http = v;
         } catch { /* not one of ours */ }
       }
       if (states && !ncm.vinyl) {
@@ -176,6 +177,10 @@ function installLyricsBridge() {
     const id = trackId(p);
     const q = qualityOf(p);
     const local = q.fileType === 'local';
+    // songType === 1 is an unmatched user-uploaded cloud-disk song (lyrics live on /api/cloud/lyric/get)
+    const songType = Number(first(p.curPlaying?.track?.songType, t.songType, p.curPlaying?.localTrack?.origin?.songType));
+    const cloud = songType === 1;
+    const cloudSong = !!p.resourceIsCloudSong || cloud;
     return {
       id,
       playId: str(p.playId),
@@ -188,6 +193,8 @@ function installLyricsBridge() {
       ...q,
       threadId: str(p.resourceCommentThreadId),
       local,
+      cloud,
+      cloudSong,
     };
   }
 
@@ -646,6 +653,39 @@ function installLyricsBridge() {
     try { return JSON.parse(text); } catch { return text; }
   }
 
+  // Unmatched cloud-disk songs (songType === 1) store their lyrics on /api/cloud/lyric/get,
+  // keyed by songId + the logged-in user's uid. Prefer NCM's own HTTP client (same eapi/session
+  // path its async:lyric model uses) and fall back to a credentialed POST if it is not found.
+  async function fetchCloudLyric(songId) {
+    const p = playing();
+    const id = str(first(songId, p.onlineResourceId, trackId(p)));
+    const userId = str(state().host?.uid);
+    if (!id || !userId) return null;
+    if (!ncm.http) scanModules();
+    if (ncm.http) {
+      try {
+        return await ncm.http.request({
+          url: '/api/cloud/lyric/get',
+          method: 'POST',
+          data: { songId: id, userId, lv: -1, kv: -1 },
+        });
+      } catch (e) {
+        if (e && (e.name === 'responseError' || e.code != null)) {
+          return e.body || { code: e.code };
+        }
+      }
+    }
+    const body = `songId=${encodeURIComponent(id)}&userId=${encodeURIComponent(userId)}&lv=-1&kv=-1`;
+    const r = await fetch('https://music.163.com/api/cloud/lyric/get', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body,
+    });
+    const text = await r.text();
+    try { return JSON.parse(text); } catch { return text; }
+  }
+
   // Put NCM's window where the lyrics window was (`frame`, top-left origin; `cocoa`, the same with a
   // bottom-left origin, which winhelper.setWindowPosition uses). That call also sets NCM's minimum
   // size to the size given (and may re-centre first), so it is made only when the frame differs,
@@ -761,6 +801,10 @@ function installLyricsBridge() {
     nav: (m) => navigate(m.hash),
     fetch: async (m) => {
       try { reply(m, true, await doFetch(String(m.url))); } catch (e) { reply(m, false, e); }
+      return true;
+    },
+    cloudLyric: async (m) => {
+      try { reply(m, true, await fetchCloudLyric(m.id)); } catch (e) { reply(m, false, e); }
       return true;
     },
     // The cover sampled to 32x32 the way RNPN samples it, by this page's Chromium (accent.js in the

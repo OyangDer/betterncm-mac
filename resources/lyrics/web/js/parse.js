@@ -330,13 +330,16 @@ function buildLines(lrc, trans = '', roma = '', yrc = '') {
 }
 
 // Gt: response -> lines, falling back to the no-yrc path when the yrc covers too few lines.
+// Also accepts /api/cloud/lyric/get responses where `lrc` is a plain string instead of { lyric }.
 function linesFromResponse(e) {
   if (!e) return null;
+  if (typeof e.lrc === 'string') e.lrc = { lyric: e.lrc };
   e.lrc || (e.lrc = {});
+  const pick = (v) => (typeof v === 'string' ? v : v?.lyric);
   const lrc = (e?.lrc?.lyric ?? '').replace(/　/g, ' ');
-  const trans = e?.ytlrc?.lyric ?? e?.ttlrc?.lyric ?? e?.tlyric?.lyric ?? '';
-  const roma = e?.yromalrc?.lyric ?? e?.romalrc?.lyric ?? '';
-  const yrc = e?.yrc?.lyric ?? '';
+  const trans = pick(e?.ytlrc) ?? pick(e?.ttlrc) ?? pick(e?.tlyric) ?? '';
+  const roma = pick(e?.yromalrc) ?? pick(e?.romalrc) ?? '';
+  const yrc = pick(e?.yrc) ?? '';
   const tags = lrc.match(/\[(.*?)\]/g)?.length ?? 0;
   const lines = buildLines(lrc, trans, roma, yrc);
   return tags - lines.length > 0.7 * tags ? buildLines(lrc, trans, roma) : lines;

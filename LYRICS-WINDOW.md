@@ -43,7 +43,7 @@ Every message is one JSON object.
 | `open` | `frame`, `fullscreen`, `version` | The user asked for the lyric page (any entry point). The injector adds `version`. |
 | `hello` | | The bridge booted, or was asked to say hello again. |
 | `snapshot` | `track`, `playing`, `liked`, `mode`, `volume`, `roaming`, `frame`, `fullscreen`, `dislikeIcon` | Reply to `c:"snapshot"`. |
-| `track` | `id`, `playId`, `title`, `alias`, `trans`, `artists[{id,name}]`, `album{id,name}`, `duration` (s), `quality` (NCM's number as a string), `qualityName`, `envSound`, `fileType`, `local`, `cover`, `threadId` | Track changed. |
+| `track` | `id`, `playId`, `title`, `alias`, `trans`, `artists[{id,name}]`, `album{id,name}`, `duration` (s), `quality` (NCM's number as a string), `qualityName`, `envSound`, `fileType`, `local`, `cloud`, `cloudSong`, `cover`, `threadId` | Track changed. |
 | `state` | `playing` | Play state changed. |
 | `progress` | `id`, `pos` (s), `wall` (`Date.now()`) | Every 250 ms while active, and at once on a jump. |
 | `liked` / `mode` / `volume` / `roaming` | `v` (`roaming` also has `icon`, NCM's dislike SVG) | Changed. |
@@ -57,7 +57,8 @@ Every message is one JSON object.
 locked, so progress waits; back to true, a forced progress catches the page up; `active` resets it
 to true), `toggle`, `prev`, `next`, `seek{sec}`, `volume{v}`, `mute`, `like`, `mode`, `playlist`, `dislike`,
 `nav{hash}` (navigate NCM, used with `close`), `fetch{rid,url}` (GET from NCM's page with its
-cookies; music.163.com and interface*.music.163.com only), `rnpSettings{rid}` (RNPN's localStorage,
+cookies; music.163.com and interface*.music.163.com only), `cloudLyric{rid,id}` (POST `/api/cloud/lyric/get`
+through NCM's HTTP client with the logged-in user's `uid`, for unmatched cloud-disk songs), `rnpSettings{rid}` (RNPN's localStorage,
 for a one-time migration), `ncmAction{rid,action,...}` (panel and menu actions handed to NCM),
 `accentPixels{rid,url}` (the cover scaled to 32×32 by NCM's Chromium, for the accent colour).
 
