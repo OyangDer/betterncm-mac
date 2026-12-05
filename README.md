@@ -244,9 +244,12 @@ npmmirror 一般几分钟内自动同步；想马上同步，打开 https://npmm
 - [BetterNCM/Plugin-Market](https://github.com/BetterNCM/Plugin-Market)：插件市场。`resources/PluginMarket.plugin` 是它的打包版本。
 - [BetterNCM/BetterNCM-Packed-Plugins](https://github.com/BetterNCM/BetterNCM-Packed-Plugins)：插件仓库。
 - [solstice23](https://github.com/solstice23/refined-now-playing-netease)（RefinedNowPlaying）和 [SUlTlUS / MiHN](https://github.com/SUlTlUS/refined-now-playing-netease-next)（RefinedNowPlayingNext）：歌词窗口的界面设计和图标来自 RefinedNowPlayingNext 3.0.2，MIT 协议（[resources/RefinedNowPlayingNext-LICENSE.txt](resources/RefinedNowPlayingNext-LICENSE.txt)）；`src/prelude/compat-rnp-*.js` 是针对它的兼容和外观调整。
+- [amll-dev/applemusic-like-lyrics](https://github.com/amll-dev/applemusic-like-lyrics)（AMLL，AGPL-3.0）：RefinedNowPlayingNext 在说明里写明参考和使用了它，歌词页的播放控件就来自这一脉。
 - [Steve-xmh/mmbncm](https://github.com/Steve-xmh/mmbncm)：网易云 2.x 时代的 macOS BetterNCM 方案。
 - [npm/node-semver](https://github.com/npm/node-semver)：随附在 `vendor/semver/`（ISC 协议）。
 
 ## 协议
+
+Copyright (C) 2026 OyangDer。
 
 [GPL-3.0](LICENSE)，与它所基于的 js-framework、Plugin-Market 一致。`vendor/semver/` 使用其自带的 ISC 协议，歌词窗口里来自 RefinedNowPlayingNext 的设计和图标使用 MIT 协议。
