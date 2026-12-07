@@ -9,6 +9,7 @@
 const STYLE_ID = 'bncm-compat-rnp-cover';
 const PAUSED = 'bncm-cover-paused';
 const COVER = '#rnp-view .n-single .cdin';
+const GLOW = '#rnp-view .n-single .cdwrap::before';
 const CSS = `
 ${COVER} {
   transform-origin: 50% 50%;
@@ -17,6 +18,13 @@ ${COVER} {
 body.${PAUSED} ${COVER} {
   transform: scale(0.84);
   transition: transform 0.45s cubic-bezier(0.4, 0, 0.2, 1);
+}
+${GLOW} {
+  transition: opacity 0.45s ease;
+}
+body.${PAUSED} ${GLOW} {
+  opacity: 0 !important;
+  transition: opacity 0.3s ease;
 }
 `;
 
